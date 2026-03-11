@@ -1,0 +1,50 @@
+version: "3.9"
+
+services:
+  db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: hospital-db
+    environment:
+      SA_PASSWORD: "YourStr0ng!Pass"
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: "Developer"
+    ports:
+      - "1433:1433"
+    volumes:
+      - sqldata:/var/opt/mssql
+    networks:
+      - hospital-net
+    healthcheck:
+      test: /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "YourStr0ng!Pass" -C -Q "SELECT 1" || exit 1
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: hospital-api
+    ports:
+      - "5000:8080"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      - ConnectionStrings__DefaultConnection=Server=db;Database=HospitalDB;User Id=sa;Password=YourStr0ng!Pass;TrustServerCertificate=true;MultipleActiveResultSets=true
+      - Jwt__Secret=YourSuperSecretKeyThatIsAtLeast32BytesLongForSecurity!!
+      - Jwt__Issuer=HospitalManagementAPI
+      - Jwt__Audience=HospitalManagementClient
+      - Jwt__ExpirationMinutes=60
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - hospital-net
+    restart: unless-stopped
+
+volumes:
+  sqldata:
+
+networks:
+  hospital-net:
+    driver: bridge
